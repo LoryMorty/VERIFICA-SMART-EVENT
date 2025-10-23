@@ -1,135 +1,193 @@
 <!DOCTYPE html>
 <html lang="it">
 <head>
-    <meta charset="UTF-8">
-    <title>Smart Events Milano</title>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <style>
-        body { font-family: Arial; padding: 20px; }
-        .event-card { border: 1px solid #ccc; padding: 10px; margin: 10px; border-radius: 8px; width: 250px; display: inline-block; vertical-align: top; }
-        .event-card button { margin-top: 5px; }
-        #login, #register { margin-bottom: 20px; }
-        input { display:block; margin:5px 0; padding:5px; }
-    </style>
+<meta charset="UTF-8">
+<title>Smart Events Milano</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+body { font-family: Arial; padding: 20px; }
+.event-card { border: 1px solid #ccc; padding: 10px; margin: 10px; border-radius: 8px; width: 250px; display: inline-block; vertical-align: top; }
+.event-card button { margin-top: 5px; }
+#login, #register, #admin-panel { margin-bottom: 20px; }
+input { display:block; margin:5px 0; padding:5px; }
+</style>
 </head>
 <body>
-    <h1>Smart Events Milano</h1>
+<h1>Smart Events Milano</h1>
 
-    <!-- LOGIN -->
-    <div id="login">
-        <h3>Login</h3>
-        <input type="text" id="username" placeholder="Email">
-        <input type="password" id="password" placeholder="Password">
-        <button onclick="login()">Login</button>
-    </div>
+<div id="login">
+<h3>Login</h3>
+<input type="text" id="username" placeholder="Email">
+<input type="password" id="password" placeholder="Password">
+<button onclick="login()">Login</button>
+</div>
 
-    <!-- REGISTRAZIONE -->
-    <div id="register">
-        <h3>Registrazione</h3>
-        <input type="text" id="reg_nome" placeholder="Nome">
-        <input type="text" id="reg_cognome" placeholder="Cognome">
-        <input type="email" id="reg_email" placeholder="Email">
-        <input type="password" id="reg_password" placeholder="Password">
-        <input type="text" id="reg_livello" placeholder="Livello istruzione">
-        <input type="text" id="reg_nil" placeholder="NIL residenza">
-        <button onclick="register()">Registrati</button>
-    </div>
+<div id="register">
+<h3>Registrazione</h3>
+<input type="text" id="reg_nome" placeholder="Nome">
+<input type="text" id="reg_cognome" placeholder="Cognome">
+<input type="email" id="reg_email" placeholder="Email">
+<input type="password" id="reg_password" placeholder="Password">
+<input type="text" id="reg_livello" placeholder="Livello istruzione">
+<input type="text" id="reg_nil" placeholder="NIL residenza">
+<button onclick="register()">Registrati</button>
+</div>
 
-    <!-- EVENTI -->
-    <div id="events"></div>
-    <canvas id="chart" style="max-width:800px;margin-top:50px;"></canvas>
+<div id="admin-panel" style="display:none;">
+<h3>Admin Panel - Gestione Eventi</h3>
+<input type="text" id="admin_titolo" placeholder="Titolo evento">
+<input type="text" id="admin_tipo" placeholder="Tipo evento">
+<input type="date" id="admin_data">
+<input type="time" id="admin_ora">
+<input type="text" id="admin_durata" placeholder="Durata">
+<input type="number" id="admin_prezzo" placeholder="Prezzo">
+<input type="number" id="admin_posti" placeholder="Posti disponibili">
+<input type="number" id="admin_luogo" placeholder="ID Luogo">
+<input type="text" id="admin_stato" placeholder="Stato evento">
+<button onclick="createEvent()">Crea Evento</button>
+</div>
+
+<h2>Eventi disponibili</h2>
+<div id="events"></div>
+
+<h2>Partecipanti per evento</h2>
+<canvas id="chart" style="max-width:800px;margin-top:20px;"></canvas>
 
 <script>
 let token = "";
+let userRole = "";
 
 // --- REGISTRAZIONE ---
 async function register() {
-    const nome = document.getElementById("reg_nome").value;
-    const cognome = document.getElementById("reg_cognome").value;
-    const email = document.getElementById("reg_email").value;
-    const password = document.getElementById("reg_password").value;
-    const livello = document.getElementById("reg_livello").value;
-    const nil = document.getElementById("reg_nil").value;
-
     const res = await fetch("/api/register", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nome, cognome, email, password, livello_istruzione: livello, NIL_residenza: nil })
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({
+            nome: document.getElementById("reg_nome").value,
+            cognome: document.getElementById("reg_cognome").value,
+            email: document.getElementById("reg_email").value,
+            password: document.getElementById("reg_password").value,
+            livello_istruzione: document.getElementById("reg_livello").value,
+            NIL_residenza: document.getElementById("reg_nil").value
+        })
     });
-
     const data = await res.json();
     alert(data.msg);
 }
 
 // --- LOGIN ---
 async function login() {
-    const username = document.getElementById("username").value;
-    const password = document.getElementById("password").value;
-
     const res = await fetch("/api/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password })
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({
+            email: document.getElementById("username").value,
+            password: document.getElementById("password").value
+        })
     });
     const data = await res.json();
-    if(res.ok) {
+    if(data.token){
         token = data.token;
-        document.getElementById("login").style.display = "none";
-        document.getElementById("register").style.display = "none";
+        userRole = data.ruolo;
+        if(userRole !== "Utente") document.getElementById("admin-panel").style.display = "block";
+        alert("Login effettuato come " + userRole);
         loadEvents();
         loadChart();
-    } else {
-        alert(data.msg);
-    }
+    } else alert(data.msg);
 }
 
-// --- CARICAMENTO EVENTI ---
+// --- CARICA EVENTI ---
 async function loadEvents() {
     const res = await fetch("/api/events");
     const events = await res.json();
     const container = document.getElementById("events");
     container.innerHTML = "";
-    events.forEach(e => {
+    events.forEach(e=>{
         const card = document.createElement("div");
-        card.className = "event-card";
-        card.innerHTML = `<h3>${e.titolo}</h3>
-            <p>${e.tipo_evento} - ${e.data} ${e.ora}</p>
-            <p>Prezzo: €${e.prezzo}</p>
-            <p>Posti disponibili: ${e.posti_disponibili}</p>
-            <button onclick="book(${e.id_evento})">Prenota</button>`;
+        card.className="event-card";
+        card.innerHTML = `<strong>${e.titolo}</strong><br>Tipo: ${e.tipo_evento}<br>Data: ${e.data} ${e.ora}<br>Prezzo: ${e.prezzo} €<br>Posti disponibili: ${e.posti_disponibili}`;
+        if(userRole==="Utente") {
+            const btn = document.createElement("button");
+            btn.innerText="Prenota";
+            btn.onclick = ()=>bookEvent(e.id_evento);
+            card.appendChild(btn);
+        }
+        if(userRole !== "Utente") {
+            const del = document.createElement("button");
+            del.innerText="Elimina";
+            del.onclick = ()=>deleteEvent(e.id_evento);
+            card.appendChild(del);
+        }
         container.appendChild(card);
     });
 }
 
-// --- PRENOTAZIONE EVENTI ---
-async function book(id_evento) {
-    const res = await fetch(`/api/events/${id_evento}/book`, {
-        method: "POST",
-        headers: { "Authorization": "Bearer " + token }
+// --- PRENOTA ---
+async function bookEvent(id) {
+    const res = await fetch(`/api/events/${id}/book`, {
+        method:"POST",
+        headers:{"Authorization":"Bearer "+token}
     });
     const data = await res.json();
     alert(data.msg);
 }
 
+// --- ADMIN CREA ---
+async function createEvent() {
+    const res = await fetch("/api/admin/events", {
+        method:"POST",
+        headers:{
+            "Content-Type":"application/json",
+            "Authorization":"Bearer "+token
+        },
+        body: JSON.stringify({
+            titolo: document.getElementById("admin_titolo").value,
+            tipo_evento: document.getElementById("admin_tipo").value,
+            data: document.getElementById("admin_data").value,
+            ora: document.getElementById("admin_ora").value,
+            durata: document.getElementById("admin_durata").value,
+            prezzo: document.getElementById("admin_prezzo").value,
+            posti_disponibili: document.getElementById("admin_posti").value,
+            id_luogo: document.getElementById("admin_luogo").value,
+            stato_evento: document.getElementById("admin_stato").value
+        })
+    });
+    const data = await res.json();
+    alert(data.msg);
+    loadEvents();
+}
+
+// --- ADMIN ELIMINA ---
+async function deleteEvent(id) {
+    const res = await fetch(`/api/admin/events/${id}`, {
+        method:"DELETE",
+        headers:{"Authorization":"Bearer "+token}
+    });
+    const data = await res.json();
+    alert(data.msg);
+    loadEvents();
+}
+
 // --- GRAFICO PARTECIPANTI ---
 async function loadChart() {
-    const res = await fetch("/api/events/participants");
+    if(userRole==="Utente") return;
+    const res = await fetch("/api/events/participants", {headers:{"Authorization":"Bearer "+token}});
     const data = await res.json();
-    const sorted = data.sort((a,b) => b.num_partecipanti - a.num_partecipanti);
     const ctx = document.getElementById("chart").getContext("2d");
     new Chart(ctx, {
-        type: "bar",
+        type: 'bar',
         data: {
-            labels: sorted.map(e => e.titolo),
-            datasets: [{
-                label: 'Partecipanti effettivi',
-                data: sorted.map(e => e.num_partecipanti),
-                backgroundColor: 'rgba(75,192,192,0.6)'
+            labels: data.map(d=>d.titolo),
+            datasets:[{
+                label:"Partecipanti effettivi",
+                data: data.map(d=>d.num_partecipanti),
+                backgroundColor:"rgba(75,192,192,0.6)"
             }]
         },
-        options: { responsive: true }
+        options:{indexAxis:'y'}
     });
 }
+
 </script>
 </body>
 </html>
